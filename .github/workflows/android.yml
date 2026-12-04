@@ -5,6 +5,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -14,6 +17,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+          cache: npm
 
       - uses: actions/setup-java@v4
         with:
@@ -28,10 +32,12 @@ jobs:
           npx cap add android
           npx cap sync android
 
-      - name: Générer les icônes (M blanc sur orange)
+      - name: Appliquer les icônes
         run: |
-          pip install pillow
-          python generate_icons.py android/app/src/main/res
+          RES=android/app/src/main/res
+          cp -r resources/android/res/. "$RES/"
+          rm -f "$RES/drawable-v24/ic_launcher_foreground.xml" \
+                "$RES/drawable/ic_launcher_background.xml"
 
       - name: Installer la clé de signature (si fournie)
         env:
@@ -50,3 +56,10 @@ jobs:
         with:
           name: FIAN-MATRICE-apk
           path: android/app/build/outputs/apk/debug/*.apk
+
+      - name: Publier le lien de téléchargement
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-latest
+          name: FIAN MATRICE (APK)
+          files: android/app/build/outputs/apk/debug/*.apk
