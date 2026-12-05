@@ -88,13 +88,28 @@ jobs:
           print("Icônes générées.")
           PY
 
-      - name: Installer la clé de signature (si fournie)
+      - name: Clé de signature stable
         env:
-          KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            mkdir -p ~/.android
-            echo "$KEYSTORE_BASE64" | base64 -d > ~/.android/debug.keystore
+          if [ -z "$SIGNING_PASSWORD" ]; then
+            echo "ERREUR : le secret SIGNING_PASSWORD est absent."
+            exit 1
+          fi
+          mkdir -p ~/.android
+          if gh release view signing-key > /dev/null 2>&1; then
+            echo "Clé existante : restauration."
+            gh release download signing-key -p release.jks.enc -D /tmp --clobber
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in /tmp/release.jks.enc -out ~/.android/debug.keystore -pass env:SIGNING_PASSWORD
+            keytool -list -keystore ~/.android/debug.keystore -storepass android > /dev/null
+            echo "Clé restaurée."
+          else
+            echo "Première fois : création de la clé."
+            keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=FIAN MATRICE, O=EPP Gbapleu, C=CI"
+            openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -in ~/.android/debug.keystore -out /tmp/release.jks.enc -pass env:SIGNING_PASSWORD
+            gh release create signing-key /tmp/release.jks.enc --prerelease --title "Clé de signature (chiffrée)" --notes "Ne pas supprimer."
           fi
 
       - name: Compiler l'APK
