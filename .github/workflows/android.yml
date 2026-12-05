@@ -33,10 +33,60 @@ jobs:
 
       - name: Appliquer les icônes
         run: |
+          pip install pillow || pip install --break-system-packages pillow
           RES=android/app/src/main/res
-          cp -r resources/android/res/. "$RES/"
-          rm -f "$RES/drawable-v24/ic_launcher_foreground.xml" \
-                "$RES/drawable/ic_launcher_background.xml"
+          rm -f "$RES/drawable-v24/ic_launcher_foreground.xml" "$RES/drawable/ic_launcher_background.xml"
+          mkdir -p "$RES/mipmap-anydpi-v26" "$RES/values"
+          cat > "$RES/values/ic_launcher_background.xml" <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <color name="ic_launcher_background">#FF7F00</color>
+          </resources>
+          XML
+          for f in ic_launcher ic_launcher_round; do
+          cat > "$RES/mipmap-anydpi-v26/$f.xml" <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/ic_launcher_background"/>
+              <foreground android:drawable="@mipmap/ic_launcher_foreground"/>
+          </adaptive-icon>
+          XML
+          done
+          RES="$RES" python3 - <<'PY'
+          import os
+          from PIL import Image, ImageDraw
+          RES = os.environ["RES"]
+          ORANGE = (255, 127, 0, 255)
+          WHITE = (255, 255, 255, 255)
+          SS = 4
+          M = [(0,1),(0,0),(.2,0),(.5,.5),(.8,0),(1,0),(1,1),(.8,1),(.8,.36),(.5,.86),(.2,.36),(.2,1)]
+          def draw_m(d, size, frac):
+              m = size * frac
+              x0 = (size - m) / 2
+              d.polygon([(x0 + x * m, x0 + y * m) for x, y in M], fill=WHITE)
+          def legacy(size, rnd=False):
+              s = size * SS
+              im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+              d = ImageDraw.Draw(im)
+              if rnd:
+                  d.ellipse([0, 0, s - 1, s - 1], fill=ORANGE)
+              else:
+                  d.rounded_rectangle([0, 0, s - 1, s - 1], radius=int(s * 0.12), fill=ORANGE)
+              draw_m(d, s, 0.46)
+              return im.resize((size, size), Image.LANCZOS)
+          def foreground(size):
+              s = size * SS
+              im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+              draw_m(ImageDraw.Draw(im), s, 0.38)
+              return im.resize((size, size), Image.LANCZOS)
+          for name, k in {"mdpi": 1, "hdpi": 1.5, "xhdpi": 2, "xxhdpi": 3, "xxxhdpi": 4}.items():
+              folder = os.path.join(RES, "mipmap-" + name)
+              os.makedirs(folder, exist_ok=True)
+              legacy(round(48 * k)).save(os.path.join(folder, "ic_launcher.png"))
+              legacy(round(48 * k), True).save(os.path.join(folder, "ic_launcher_round.png"))
+              foreground(round(108 * k)).save(os.path.join(folder, "ic_launcher_foreground.png"))
+          print("Icônes générées.")
+          PY
 
       - name: Installer la clé de signature (si fournie)
         env:
